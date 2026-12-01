@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Reporte Aatix — Fonbienes</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      }
+      body {
+        margin: 0;
+        width: 330px;
+        background: #f4f6f9;
+        color: #1e293b;
+      }
+      .header {
+        background: #002b5b;
+        color: #fff;
+        padding: 14px 16px;
+        border-bottom: 3px solid #009fe3;
+      }
+      .header h1 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .header p {
+        margin: 3px 0 0;
+        font-size: 11px;
+        color: #cbd5e1;
+      }
+      .body {
+        padding: 14px 16px;
+      }
+      .btn {
+        display: block;
+        width: 100%;
+        padding: 9px 12px;
+        border-radius: 7px;
+        border: none;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: center;
+        text-decoration: none;
+        margin-bottom: 8px;
+        transition: opacity 0.15s;
+      }
+      .btn:hover {
+        opacity: 0.92;
+      }
+      .btn-primary {
+        background: #009fe3;
+        color: #ffffff;
+      }
+      .btn-navy {
+        background: #002b5b;
+        color: #ffffff;
+      }
+      .divider {
+        height: 1px;
+        background: #e2e8f0;
+        margin: 12px 0;
+      }
+      label {
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #003366;
+        margin-bottom: 4px;
+      }
+      input {
+        width: 100%;
+        padding: 7px 9px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 11px;
+        margin-bottom: 10px;
+      }
+      .save-msg {
+        font-size: 11px;
+        color: #059669;
+        font-weight: 600;
+        display: none;
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Sincronizador Átix &rarr; Google Sheets</h1>
+      <p>Fonbienes Perú — Reporte Aatix</p>
+    </div>
+    <div class="body">
+      <a
+        class="btn btn-primary"
+        href="https://atix.fonbienes.com.pe/Atix/vista/vtas/prospcto/index.jsp"
+        target="_blank"
+      >
+        1. Abrir Listado de Prospectos en Átix
+      </a>
+      <a
+        class="btn btn-navy"
+        href="https://jromerodigital.github.io/Seguimiento-Atix/"
+        target="_blank"
+      >
+        2. Ver Dashboard Reporte Aatix en Vivo
+      </a>
+
+      <div class="divider"></div>
+
+      <label>Hoja Destino en Google Sheets</label>
+      <input type="text" id="sheetName" placeholder="Data" />
+
+      <label>URL Web App (Apps Script)</label>
+      <input type="url" id="webhookUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+
+      <button class="btn btn-navy" id="saveBtn" style="margin-bottom: 0">
+        Guardar Configuración
+      </button>
+      <div class="save-msg" id="saveMsg">✓ Configuración guardada</div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Fonbienes — Sincronizador Átix a Reporte Comercial",
+  "version": "1.0.0",
+  "description": "Extrae automáticamente el Listado de Prospectos en Átix aplicando filtros y columnas, y sincroniza sin duplicados hacia Google Sheets (Reporte Aatix).",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://atix.fonbienes.com.pe/*",
+    "https://script.google.com/*",
+    "https://*.googleusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Sincronizador Átix — Fonbienes",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon.png",
+      "48": "icon.png",
+      "128": "icon.png"
+    }
+  },
+  "icons": {
+    "16": "icon.png",
+    "128": "icon.png",
+    "48": "icon.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://atix.fonbienes.com.pe/Atix/vista/*"
+      ],
+      "js": [
+        "page-bridge.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://atix.fonbienes.com.pe/Atix/vista/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
