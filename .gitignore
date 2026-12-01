@@ -1,0 +1,33 @@
+# Node & Dependencias
+node_modules/
+rpa-bot/node_modules/
+dashboard/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Variables de Entorno y Credenciales Privadas (ESTRICTO)
+.env
+.env.local
+.env.*.local
+rpa-bot/.env
+dashboard/.env
+
+# Sesión Playwright, Perfil de Navegador y Logs Locales
+storageState.json
+rpa-bot/storageState.json
+rpa-bot/chrome-profile/
+logs/
+rpa-bot/logs/
+
+# Videos pesados de referencia local
+*.mp4
+referencias/*.mp4
+
+# Build temporal local de Vite (se publica mediante docs/ y GitHub Actions)
+dashboard/dist/
+
+# OS
+.DS_Store
+Thumbs.db
