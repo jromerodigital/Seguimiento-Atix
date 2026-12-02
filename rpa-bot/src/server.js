@@ -231,7 +231,7 @@ app.post('/api/trigger-rpa', async (req, res) => {
 
   const executionPromise = runAtixRpa({
     headed: Boolean(headed),
-    periodo: periodo || process.env.PERIODO_EXTRACCION || 'ESTE_MES',
+    periodo: periodo || process.env.PERIODO_EXTRACCION || 'DESDE_NOVIEMBRE',
     onProgress: (msg) => {
       rpaState.liveLogs.push(msg);
     },

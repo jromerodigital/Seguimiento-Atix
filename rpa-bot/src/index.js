@@ -128,7 +128,7 @@ async function runAtixRpa(options = {}) {
     (process.env.URL_LISTADO_PROSPECTOS || '').trim() ||
     'https://atix.fonbienes.com.pe/Atix/vista/vtas/prospcto/index.jsp';
   const PERIODO_EXTRACCION =
-    options.periodo || process.env.PERIODO_EXTRACCION || 'ESTE_MES';
+    options.periodo || process.env.PERIODO_EXTRACCION || 'DESDE_NOVIEMBRE';
   const WEBHOOK_APPS_SCRIPT = (process.env.WEBHOOK_APPS_SCRIPT || '').trim();
 
   if (!ATIX_USER || !ATIX_PASS) {
@@ -302,9 +302,20 @@ async function runAtixRpa(options = {}) {
     // =========================================================================
     currentStep = 'Aplicación de filtro Periodo y botón BUSCAR';
     const monthRange = getCurrentMonthRange();
-    logStep(
-      `Seleccionando Periodo (${PERIODO_EXTRACCION === 'ESTE_MES' ? `Este Mes: ${monthRange.fullRange}` : PERIODO_EXTRACCION})...`
-    );
+    const nowDate = new Date();
+    const dd = String(nowDate.getDate()).padStart(2, '0');
+    const mm = String(nowDate.getMonth() + 1).padStart(2, '0');
+    const yyyy = nowDate.getFullYear();
+    const sinceNovRange = `01/11/2026 - ${dd}/${mm}/${yyyy}`;
+
+    const resolvedPeriodoLabel =
+      PERIODO_EXTRACCION === 'DESDE_NOVIEMBRE'
+        ? sinceNovRange
+        : PERIODO_EXTRACCION === 'ESTE_MES'
+          ? `Este Mes: ${monthRange.fullRange}`
+          : PERIODO_EXTRACCION;
+
+    logStep(`Seleccionando Periodo (${resolvedPeriodoLabel})...`);
 
     const buscarBtn = page
       .locator('button:has-text("BUSCAR"), input[value="BUSCAR"], a:has-text("BUSCAR")')
@@ -327,6 +338,7 @@ async function runAtixRpa(options = {}) {
       .first();
 
     if (
+      PERIODO_EXTRACCION !== 'DESDE_NOVIEMBRE' &&
       (PERIODO_EXTRACCION === 'ESTE_MES' || PERIODO_EXTRACCION.toLowerCase().includes('mes')) &&
       (await esteMesOption.isVisible({ timeout: 3000 }).catch(() => false))
     ) {
@@ -334,9 +346,11 @@ async function runAtixRpa(options = {}) {
       await esteMesOption.click();
     } else {
       const targetRange =
-        PERIODO_EXTRACCION === 'ESTE_MES' || PERIODO_EXTRACCION.toLowerCase().includes('mes')
-          ? monthRange.fullRange
-          : PERIODO_EXTRACCION;
+        PERIODO_EXTRACCION === 'DESDE_NOVIEMBRE'
+          ? sinceNovRange
+          : PERIODO_EXTRACCION === 'ESTE_MES' || PERIODO_EXTRACCION.toLowerCase().includes('mes')
+            ? monthRange.fullRange
+            : PERIODO_EXTRACCION;
       logStep(`Ingresando rango de fechas en Periodo: ${targetRange}`);
       await periodoInput.fill('');
       await periodoInput.fill(targetRange);
@@ -620,7 +634,11 @@ async function runAtixRpa(options = {}) {
     const payload = {
       extracted_at: new Date().toISOString(),
       periodo:
-        PERIODO_EXTRACCION === 'ESTE_MES' ? monthRange.fullRange : PERIODO_EXTRACCION,
+        PERIODO_EXTRACCION === 'DESDE_NOVIEMBRE'
+          ? sinceNovRange
+          : PERIODO_EXTRACCION === 'ESTE_MES'
+            ? monthRange.fullRange
+            : PERIODO_EXTRACCION,
       total: allProspectos.length,
       prospectos: allProspectos,
     };

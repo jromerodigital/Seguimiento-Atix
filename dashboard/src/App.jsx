@@ -315,7 +315,7 @@ export default function App() {
   // Estado del Trigger RPA
   const [rpaRunning, setRpaRunning] = useState(false);
   const [headedMode, setHeadedMode] = useState(true);
-  const [periodoExtraccion, setPeriodoExtraccion] = useState('ESTE_MES');
+  const [periodoExtraccion, setPeriodoExtraccion] = useState('DESDE_NOVIEMBRE');
   const [rpaLogs, setRpaLogs] = useState([]);
   const [rpaResult, setRpaResult] = useState(null);
   const [showRpaDrawer, setShowRpaDrawer] = useState(false);
@@ -447,7 +447,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           headed: headedMode,
-          periodo: periodoExtraccion || 'ESTE_MES',
+          periodo: periodoExtraccion || 'DESDE_NOVIEMBRE',
         }),
       });
       const data = await res.json();
@@ -1115,6 +1115,7 @@ export default function App() {
                     disabled={rpaRunning}
                     className="px-2.5 py-1 rounded text-xs bg-[#002B5B] text-white border border-[#004890]"
                   >
+                    <option value="DESDE_NOVIEMBRE">Desde 01/11/2026 hasta hoy</option>
                     <option value="ESTE_MES">Periodo: Mes Actual</option>
                     <option value="01/11/2026 - 30/11/2026">
                       Noviembre 2026 (01/11 - 30/11)
