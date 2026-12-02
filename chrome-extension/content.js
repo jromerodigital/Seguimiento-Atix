@@ -115,7 +115,7 @@
    * Paso 1: Aplicar filtro "Este Mes" en el campo Periodo y hacer clic en BUSCAR
    */
   async function applyEsteMesAndSearch(setStatus) {
-    setStatus('Aplicando filtro "Este Mes" en Periodo...');
+    setStatus('Aplicando filtro desde 01/11/2026 hasta hoy...');
 
     // Intentar primero vía API nativa de jQuery daterangepicker en page-bridge.js
     window.postMessage({ source: 'FB_ATIX_CONTENT', action: 'APPLY_ESTE_MES' }, '*');
@@ -142,22 +142,17 @@
           (inp.value || '').includes('/')
       ) || textInputs[0];
 
-    const expectedRange = getCurrentMonthRangeDmy();
+    const nowDate = new Date();
+    const dd = String(nowDate.getDate()).padStart(2, '0');
+    const mm = String(nowDate.getMonth() + 1).padStart(2, '0');
+    const yyyy = nowDate.getFullYear();
+    const expectedRange = `01/11/2026 - ${dd}/${mm}/${yyyy}`;
     if (periodoInput && cleanText(periodoInput.value) !== expectedRange) {
       periodoInput.focus();
-      periodoInput.click();
-      await sleep(500);
-
-      // Buscar la opción "Este Mes" en el menú desplegable del daterangepicker
-      const rangeItems = Array.from(
-        document.querySelectorAll('.daterangepicker li, .ranges li, li')
-      ).filter((li) => isVisible(li) && cleanText(li.innerText).toLowerCase() === 'este mes');
-
-      if (rangeItems.length > 0) {
-        rangeItems[0].click();
-        await sleep(350);
-      } else {
-        periodoInput.value = expectedRange;
+      periodoInput.value = expectedRange;
+      periodoInput.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(300);
+    }
         periodoInput.dispatchEvent(new Event('input', { bubbles: true }));
         periodoInput.dispatchEvent(new Event('change', { bubbles: true }));
 
@@ -461,7 +456,7 @@
               Modo de Extracción
             </label>
             <select id="fb-sync-mode" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:11.5px;background:#f8fafc;color:#0f172a;">
-              <option value="AUTO_ESTE_MES">Automático: Filtrar "Este Mes" + Buscar</option>
+              <option value="AUTO_ESTE_MES">Automático: Desde 01/11/2026 hasta hoy + Buscar</option>
               <option value="CURRENT_TABLE">Capturar filtro actual en pantalla</option>
             </select>
           </div>

@@ -17,9 +17,14 @@
         });
         if (inputs.length > 0) {
           const drp = inputs.first().data('daterangepicker');
-          if (drp && drp.ranges && drp.ranges['Este Mes']) {
-            drp.setStartDate(drp.ranges['Este Mes'][0]);
-            drp.setEndDate(drp.ranges['Este Mes'][1]);
+          const now = new Date();
+          const dd = String(now.getDate()).padStart(2, '0');
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const yyyy = now.getFullYear();
+          const todayDmy = `${dd}/${mm}/${yyyy}`;
+          if (drp) {
+            drp.setStartDate('01/11/2026');
+            drp.setEndDate(todayDmy);
             drp.clickApply();
           }
         }
