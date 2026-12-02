@@ -343,6 +343,7 @@ export default function App() {
 
   // Base de cálculo para el gráfico de torta de Última Gestión (false = 100% Total Leads, true = Solo Abordados)
   const [soloAbordadosGestion, setSoloAbordadosGestion] = useState(false);
+  const [maximizedTable, setMaximizedTable] = useState(false);
 
   // Modal para maximizar gráficos
   const [maximizedChart, setMaximizedChart] = useState(null);
@@ -1806,14 +1807,32 @@ export default function App() {
                     name="Abordados"
                     stackId="a"
                     fill="#003366"
-                  />
+                  >
+                    <LabelList
+                      dataKey="gestionados"
+                      position="center"
+                      fill="#FFFFFF"
+                      fontSize={11}
+                      fontWeight="bold"
+                      formatter={(v) => (v > 0 ? v : '')}
+                    />
+                  </Bar>
                   <Bar
                     dataKey="pendientes"
                     name="Pendientes"
                     stackId="a"
                     fill="#009FE3"
                     radius={[4, 4, 0, 0]}
-                  />
+                  >
+                    <LabelList
+                      dataKey="pendientes"
+                      position="center"
+                      fill="#FFFFFF"
+                      fontSize={11}
+                      fontWeight="bold"
+                      formatter={(v) => (v > 0 ? v : '')}
+                    />
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -2136,23 +2155,41 @@ export default function App() {
         </section>
 
         {/* FILA 4: TABLA DETALLADA */}
-        <section className="bg-white rounded-lg border border-slate-200/90 shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 bg-[#002B5B] text-white flex flex-wrap items-center justify-between gap-2">
+        <section
+          className={
+            maximizedTable
+              ? 'fixed inset-0 z-50 bg-white flex flex-col overflow-hidden'
+              : 'bg-white rounded-lg border border-slate-200/90 shadow-sm overflow-hidden'
+          }
+        >
+          <div className="px-5 py-3.5 bg-[#002B5B] text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div>
               <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wide">
                 Seguimiento Detallado de Prospectos ({filteredProspectos.length} registros)
               </h2>
             </div>
-            <span className="text-[11px] text-sky-200">
-              Haz clic en cualquier barra o segmento de los gráficos superiores para filtrar esta tabla
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-[11px] text-sky-200 hidden sm:inline">
+                Haz clic en cualquier barra o segmento de los gráficos superiores para filtrar esta tabla
+              </span>
+              <button
+                type="button"
+                onClick={() => setMaximizedTable(!maximizedTable)}
+                className="p-1.5 rounded text-sky-200 hover:text-white hover:bg-white/10 transition"
+                title={maximizedTable ? 'Salir de pantalla completa' : 'Ampliar tabla a pantalla completa'}
+              >
+                {maximizedTable ? <X className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[500px]">
+          <div className={maximizedTable ? 'flex-1 overflow-auto' : 'overflow-x-auto max-h-[500px]'}>
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-slate-100 text-[#002B5B] sticky top-0 z-10 border-b border-slate-300 text-[11px] uppercase">
+              <thead className="bg-slate-100 text-[#002B5B] sticky top-0 z-20 border-b border-slate-300 text-[11px] uppercase">
                 <tr>
-                  <th className="py-2.5 px-3 font-bold">CLIENTE</th>
+                  <th className="py-2.5 px-3 font-bold sticky left-0 z-30 bg-slate-100 min-w-[180px] max-w-[230px] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
+                    CLIENTE
+                  </th>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">
                     FECHA REGISTRO
                   </th>
@@ -2162,17 +2199,17 @@ export default function App() {
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">
                     ASESOR ASIGNADO
                   </th>
-                  <th className="py-2.5 px-3 font-bold">CAMPAÑA</th>
-                  <th className="py-2.5 px-3 font-bold">CANAL ORIGEN</th>
-                  <th className="py-2.5 px-3 font-bold">ÚLTIMA GESTIÓN</th>
+                  <th className="py-2.5 px-3 font-bold min-w-[160px]">CAMPAÑA</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">CANAL ORIGEN</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">ÚLTIMA GESTIÓN</th>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">
                     PRÓXIMA GESTIÓN
                   </th>
                   <th className="py-2.5 px-3 font-bold min-w-[230px]">
                     OBSERVACIONES
                   </th>
-                  <th className="py-2.5 px-3 font-bold">ESTATUS</th>
-                  <th className="py-2.5 px-3 font-bold">REGISTRADO POR</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">ESTATUS</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">REGISTRADO POR</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/70">
@@ -2196,7 +2233,11 @@ export default function App() {
                           finalProceso === 'VENTA' ? 'bg-emerald-50/30' : ''
                         }`}
                       >
-                        <td className="py-2 px-3 font-semibold text-slate-900">
+                        <td
+                          className={`py-2 px-3 font-semibold text-slate-900 sticky left-0 z-10 min-w-[180px] max-w-[230px] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)] ${
+                            finalProceso === 'VENTA' ? 'bg-emerald-50' : 'bg-white'
+                          }`}
+                        >
                           {row.persona}
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap text-slate-600 font-mono text-[11px]">
@@ -2226,7 +2267,7 @@ export default function App() {
                             <span className="text-slate-400 italic">Sin asignar</span>
                           )}
                         </td>
-                        <td className="py-2 px-3 text-slate-600 text-[11px]">
+                        <td className="py-2 px-3 text-slate-600 text-[11px] min-w-[160px] max-w-[220px]">
                           {row.modalidad || '—'}
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap font-medium text-slate-700">
@@ -2376,8 +2417,26 @@ export default function App() {
                     <YAxis tick={{ fontSize: 13 }} />
                     <Tooltip contentStyle={{ fontSize: '13px' }} />
                     <Legend wrapperStyle={{ fontSize: '13px' }} />
-                    <Bar dataKey="gestionados" name="Abordados" stackId="a" fill="#003366" />
-                    <Bar dataKey="pendientes" name="Pendientes" stackId="a" fill="#009FE3" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="gestionados" name="Abordados" stackId="a" fill="#003366">
+                      <LabelList
+                        dataKey="gestionados"
+                        position="center"
+                        fill="#FFFFFF"
+                        fontSize={14}
+                        fontWeight="bold"
+                        formatter={(v) => (v > 0 ? v : '')}
+                      />
+                    </Bar>
+                    <Bar dataKey="pendientes" name="Pendientes" stackId="a" fill="#009FE3" radius={[6, 6, 0, 0]}>
+                      <LabelList
+                        dataKey="pendientes"
+                        position="center"
+                        fill="#FFFFFF"
+                        fontSize={14}
+                        fontWeight="bold"
+                        formatter={(v) => (v > 0 ? v : '')}
+                      />
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               )}
