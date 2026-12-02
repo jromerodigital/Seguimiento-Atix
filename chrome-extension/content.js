@@ -150,18 +150,9 @@
     if (periodoInput && cleanText(periodoInput.value) !== expectedRange) {
       periodoInput.focus();
       periodoInput.value = expectedRange;
+      periodoInput.dispatchEvent(new Event('input', { bubbles: true }));
       periodoInput.dispatchEvent(new Event('change', { bubbles: true }));
       await sleep(300);
-    }
-        periodoInput.dispatchEvent(new Event('input', { bubbles: true }));
-        periodoInput.dispatchEvent(new Event('change', { bubbles: true }));
-
-        const applyBtn = Array.from(
-          document.querySelectorAll('.daterangepicker .applyBtn, button')
-        ).find((b) => isVisible(b) && cleanText(b.innerText).toLowerCase() === 'aplicar');
-        if (applyBtn) applyBtn.click();
-        await sleep(350);
-      }
     }
 
     if (!buscarBtn) {
