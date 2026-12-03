@@ -143,6 +143,10 @@ const GESTION_COLORS = {
     badge: 'bg-indigo-50 text-indigo-800 border-indigo-200',
     hex: '#4F46E5',
   },
+  'PACTO DE LLAMADA': {
+    badge: 'bg-violet-50 text-violet-800 border-violet-200',
+    hex: '#7C3AED',
+  },
   'SIN GESTIÓN': {
     badge: 'bg-slate-100 text-slate-600 border-slate-200',
     hex: '#94A3B8',
@@ -359,26 +363,33 @@ export default function App() {
 
   const logsEndRef = useRef(null);
 
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1');
+
   const fetchProspectos = async () => {
     setLoadingData(true);
     try {
-      // 1. Intentar API local (cuando corre junto al servidor Node RPA en puerto 4000)
-      const res = await fetch('./api/prospectos').catch(() => null);
-      if (res && res.ok) {
-        const contentType = res.headers.get('content-type') || '';
-        if (contentType.includes('application/json')) {
-          const data = await res.json();
-          if (data.ok && Array.isArray(data.prospectos)) {
-            setProspectos(data.prospectos);
-            setDataSource(data.source || 'GOOGLE_SHEETS');
-            if (data.sheetName) setSheetName(data.sheetName);
-            setLastUpdated(data.extracted_at);
-            return;
+      // 1. Intentar API local únicamente cuando se ejecuta en localhost
+      if (isLocalHost) {
+        const res = await fetch('./api/prospectos').catch(() => null);
+        if (res && res.ok) {
+          const contentType = res.headers.get('content-type') || '';
+          if (contentType.includes('application/json')) {
+            const data = await res.json();
+            if (data.ok && Array.isArray(data.prospectos)) {
+              setProspectos(data.prospectos);
+              setDataSource(data.source || 'GOOGLE_SHEETS');
+              if (data.sheetName) setSheetName(data.sheetName);
+              setLastUpdated(data.extracted_at);
+              return;
+            }
           }
         }
       }
 
-      // 2. Fallback directo a Google Sheets Web App (para GitHub Pages / versión web pública, con anti-caché)
+      // 2. Conexión directa a Google Sheets Web App (instantánea en GitHub Pages / versión web pública)
       const targetWebhook =
         localStorage.getItem('ATIX_WEBHOOK_URL') || webhookUrl || DEFAULT_CLOUD_WEBHOOK;
       const targetSheet =
@@ -406,6 +417,7 @@ export default function App() {
   };
 
   const fetchRpaStatus = async () => {
+    if (!isLocalHost) return null;
     try {
       const res = await fetch('/api/rpa-status');
       const status = await res.json();
@@ -934,7 +946,11 @@ export default function App() {
       const gest = (p.ultima_gestion || '').trim().toUpperCase() || 'SIN GESTIÓN';
       counts[gest] = (counts[gest] || 0) + 1;
 
-      if (['CONTACTADO', 'EXITOSO', 'CONFIRMADO', 'REPROGRAMADO'].includes(gest)) {
+      if (
+        ['CONTACTADO', 'EXITOSO', 'CONFIRMADO', 'REPROGRAMADO', 'PACTO DE LLAMADA'].includes(
+          gest
+        )
+      ) {
         grupoEfectivos++;
       } else if (['DATO FALSO', 'SIN DATA'].includes(gest)) {
         grupoInvalidos++;
