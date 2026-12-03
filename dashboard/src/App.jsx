@@ -216,7 +216,16 @@ function parseClientDateToIso(val) {
 function parseClientCertificado(val) {
   if (val === null || val === undefined || val === '') return 0;
   if (typeof val === 'number') return isNaN(val) ? 0 : val;
-  const num = parseFloat(String(val).replace(/[^0-9.-]+/g, ''));
+  const rawStr = String(val).trim();
+  if (
+    rawStr.includes('GMT') ||
+    rawStr.includes('Time') ||
+    /^\d{4}-\d{2}-\d{2}/.test(rawStr) ||
+    /^\d{2}\/\d{2}\/\d{4}/.test(rawStr)
+  ) {
+    return 0;
+  }
+  const num = parseFloat(rawStr.replace(/[^0-9.-]+/g, ''));
   return isNaN(num) ? 0 : num;
 }
 
@@ -369,14 +378,15 @@ export default function App() {
         }
       }
 
-      // 2. Fallback directo a Google Sheets Web App (para GitHub Pages / versión web pública)
+      // 2. Fallback directo a Google Sheets Web App (para GitHub Pages / versión web pública, con anti-caché)
       const targetWebhook =
         localStorage.getItem('ATIX_WEBHOOK_URL') || webhookUrl || DEFAULT_CLOUD_WEBHOOK;
       const targetSheet =
         localStorage.getItem('ATIX_SHEET_NAME') || sheetName || DEFAULT_CLOUD_SHEET;
       const sep = targetWebhook.includes('?') ? '&' : '?';
       const cloudRes = await fetch(
-        `${targetWebhook}${sep}hoja=${encodeURIComponent(targetSheet)}`
+        `${targetWebhook}${sep}hoja=${encodeURIComponent(targetSheet)}&_t=${Date.now()}`,
+        { cache: 'no-store' }
       );
       const cloudData = await cloudRes.json();
       if (cloudData && Array.isArray(cloudData.prospectos)) {
@@ -1011,6 +1021,17 @@ export default function App() {
     );
   };
 
+  const toggleDateFilter = (fecha) => {
+    if (!fecha) return;
+    if (dateFrom === fecha && dateTo === fecha) {
+      setDateFrom('');
+      setDateTo('');
+    } else {
+      setDateFrom(fecha);
+      setDateTo(fecha);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F3F5F8] text-slate-800 flex flex-col font-sans">
       {/* CABECERA CORPORATIVA FONBIENES */}
@@ -1072,18 +1093,21 @@ export default function App() {
               Exportar CSV
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShowRpaDrawer(!showRpaDrawer)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold transition shadow-sm ${
-                rpaRunning
-                  ? 'bg-amber-500 text-slate-950 animate-pulse'
-                  : 'bg-[#009FE3] hover:bg-[#008AC5] text-white'
-              }`}
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              {rpaRunning ? 'Sincronizando con Átix...' : 'Sincronizar con Átix (RPA)'}
-            </button>
+            {(window.location.hostname === 'localhost' ||
+              window.location.hostname === '127.0.0.1') && (
+              <button
+                type="button"
+                onClick={() => setShowRpaDrawer(!showRpaDrawer)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold transition shadow-sm ${
+                  rpaRunning
+                    ? 'bg-amber-500 text-slate-950 animate-pulse'
+                    : 'bg-[#009FE3] hover:bg-[#008AC5] text-white'
+                }`}
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                {rpaRunning ? 'Sincronizando con Átix...' : 'Sincronizar con Átix (RPA)'}
+              </button>
+            )}
 
             <button
               type="button"
@@ -1570,6 +1594,10 @@ export default function App() {
                   <ComposedChart
                     data={timelineChartData}
                     margin={{ top: 20, right: 15, left: -15, bottom: 10 }}
+                    onClick={(state) => {
+                      const fecha = state?.activePayload?.[0]?.payload?.fecha;
+                      if (fecha) toggleDateFilter(fecha);
+                    }}
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                     <XAxis
@@ -1601,6 +1629,7 @@ export default function App() {
                       name="Leads Ingresados"
                       fill="#003366"
                       radius={[4, 4, 0, 0]}
+                      className="cursor-pointer"
                     >
                       <LabelList
                         dataKey="recibidos"
@@ -1617,6 +1646,7 @@ export default function App() {
                       name="Leads Abordados"
                       fill="#009FE3"
                       radius={[4, 4, 0, 0]}
+                      className="cursor-pointer"
                     >
                       <LabelList
                         dataKey="gestionados"
@@ -2347,7 +2377,14 @@ export default function App() {
             <div className="flex-1 py-4 w-full h-full min-h-0">
               {maximizedChart === 'timeline' && (
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={timelineChartData} margin={{ top: 25, right: 30, left: 0, bottom: 25 }}>
+                  <ComposedChart
+                    data={timelineChartData}
+                    margin={{ top: 25, right: 30, left: 0, bottom: 25 }}
+                    onClick={(state) => {
+                      const fecha = state?.activePayload?.[0]?.payload?.fecha;
+                      if (fecha) toggleDateFilter(fecha);
+                    }}
+                  >
                     <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                     <XAxis
                       dataKey="fechaCorta"
@@ -2366,7 +2403,7 @@ export default function App() {
                       contentStyle={{ fontSize: '13px', borderRadius: '8px' }}
                     />
                     <Legend wrapperStyle={{ fontSize: '13px', paddingTop: '10px' }} />
-                    <Bar dataKey="recibidos" name="Leads Ingresados" fill="#003366" radius={[6, 6, 0, 0]}>
+                    <Bar dataKey="recibidos" name="Leads Ingresados" fill="#003366" radius={[6, 6, 0, 0]} className="cursor-pointer">
                       <LabelList
                         dataKey="recibidos"
                         position="top"
@@ -2376,7 +2413,7 @@ export default function App() {
                         fontWeight="bold"
                       />
                     </Bar>
-                    <Bar dataKey="gestionados" name="Leads Abordados" fill="#009FE3" radius={[6, 6, 0, 0]}>
+                    <Bar dataKey="gestionados" name="Leads Abordados" fill="#009FE3" radius={[6, 6, 0, 0]} className="cursor-pointer">
                       <LabelList
                         dataKey="gestionados"
                         position="top"

@@ -39,7 +39,16 @@ function mapUserName(code) {
 function parseCertificadoAmount(val) {
   if (val === null || val === undefined || val === '') return 0;
   if (typeof val === 'number') return isNaN(val) ? 0 : val;
-  const str = String(val).replace(/[^0-9.-]+/g, '');
+  const rawStr = String(val).trim();
+  if (
+    rawStr.includes('GMT') ||
+    rawStr.includes('Time') ||
+    /^\d{4}-\d{2}-\d{2}/.test(rawStr) ||
+    /^\d{2}\/\d{2}\/\d{4}/.test(rawStr)
+  ) {
+    return 0;
+  }
+  const str = rawStr.replace(/[^0-9.-]+/g, '');
   const num = parseFloat(str);
   return isNaN(num) ? 0 : num;
 }
