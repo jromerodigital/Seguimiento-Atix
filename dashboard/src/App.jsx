@@ -347,7 +347,8 @@ export default function App() {
   const [selectedMedios, setSelectedMedios] = useState([]);
   const [medioDropdownOpen, setMedioDropdownOpen] = useState(false);
   const [selectedProceso, setSelectedProceso] = useState('TODOS');
-  const [selectedModalidad, setSelectedModalidad] = useState('TODOS');
+  const [selectedModalidades, setSelectedModalidades] = useState([]);
+  const [modalidadDropdownOpen, setModalidadDropdownOpen] = useState(false);
   const [selectedGestion, setSelectedGestion] = useState('TODOS');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -612,7 +613,11 @@ export default function App() {
         return false;
       }
 
-      if (selectedModalidad !== 'TODOS' && (item.modalidad || '').trim() !== selectedModalidad) {
+      const itemModalidad = (item.modalidad || 'SIN MODALIDAD').trim();
+      if (
+        selectedModalidades.length > 0 &&
+        !selectedModalidades.includes(itemModalidad)
+      ) {
         return false;
       }
 
@@ -637,7 +642,7 @@ export default function App() {
     selectedAsesores,
     selectedMedios,
     selectedProceso,
-    selectedModalidad,
+    selectedModalidades,
     selectedGestion,
     searchQuery,
   ]);
@@ -648,7 +653,7 @@ export default function App() {
     selectedAsesores.length > 0 ||
     selectedMedios.length > 0 ||
     selectedProceso !== 'TODOS' ||
-    selectedModalidad !== 'TODOS' ||
+    selectedModalidades.length > 0 ||
     selectedGestion !== 'TODOS' ||
     searchQuery.trim() !== '';
 
@@ -658,7 +663,7 @@ export default function App() {
     setSelectedAsesores([]);
     setSelectedMedios([]);
     setSelectedProceso('TODOS');
-    setSelectedModalidad('TODOS');
+    setSelectedModalidades([]);
     setSelectedGestion('TODOS');
     setSearchQuery('');
   };
@@ -998,7 +1003,7 @@ export default function App() {
 
   const resultadoGestionData = resultadoGestionAnalysis.items;
 
-  // 6. Modalidades y Campañas
+  // 6. Modalidades y Campañas (MODALIDAD(E))
   const modalidadData = useMemo(() => {
     const counts = {};
     const total = filteredProspectos.length || 1;
@@ -1006,11 +1011,38 @@ export default function App() {
     filteredProspectos.forEach((p) => {
       const mod = (p.modalidad || 'SIN MODALIDAD').trim();
       if (!counts[mod]) {
-        counts[mod] = { modalidad: mod, total: 0, contactados: 0 };
+        counts[mod] = {
+          modalidad: mod,
+          shortName: mod.length > 34 ? mod.slice(0, 32) + '…' : mod,
+          total: 0,
+          gestionados: 0,
+          pendientes: 0,
+          contactados: 0,
+          ventas: 0,
+          montoUsd: 0,
+        };
       }
       counts[mod].total += 1;
+      const proc = resolveProcesoLabel(p.proceso);
       const g = (p.ultima_gestion || '').trim().toUpperCase();
-      if (g === 'CONTACTADO' || g === 'EXITOSO') {
+
+      if (proc === 'VENTA') {
+        counts[mod].ventas += 1;
+        counts[mod].montoUsd += Number(p.certificados) || 0;
+      }
+
+      if (proc === 'GESTIONADO' || proc === 'VENTA' || g !== '') {
+        counts[mod].gestionados += 1;
+      } else {
+        counts[mod].pendientes += 1;
+      }
+
+      if (
+        g === 'CONTACTADO' ||
+        g === 'EXITOSO' ||
+        g === 'CONFIRMADO' ||
+        proc === 'VENTA'
+      ) {
         counts[mod].contactados += 1;
       }
     });
@@ -1024,6 +1056,12 @@ export default function App() {
       }))
       .sort((a, b) => b.total - a.total);
   }, [filteredProspectos]);
+
+  const toggleModalidad = (mod) => {
+    setSelectedModalidades((prev) =>
+      prev.includes(mod) ? prev.filter((m) => m !== mod) : [...prev, mod]
+    );
+  };
 
   const toggleAsesor = (asesor) => {
     setSelectedAsesores((prev) =>
@@ -1235,9 +1273,9 @@ export default function App() {
       <div className="bg-white border-b border-slate-200 shadow-sm">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
-            <div className="lg:col-span-3">
+            <div className="lg:col-span-2">
               <label className="block text-[10px] font-bold uppercase tracking-wider text-[#003366] mb-1">
-                Búsqueda (Lead / Observación)
+                Búsqueda (Lead / Obs.)
               </label>
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
@@ -1245,7 +1283,7 @@ export default function App() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por cliente, asesor u observación..."
+                  placeholder="Cliente, asesor u obs..."
                   className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded border border-slate-300 focus:outline-none focus:border-[#009FE3]"
                 />
               </div>
@@ -1277,7 +1315,11 @@ export default function App() {
               </label>
               <button
                 type="button"
-                onClick={() => setAsesorDropdownOpen(!asesorDropdownOpen)}
+                onClick={() => {
+                  setAsesorDropdownOpen(!asesorDropdownOpen);
+                  setMedioDropdownOpen(false);
+                  setModalidadDropdownOpen(false);
+                }}
                 className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded border border-slate-300 bg-white text-left"
               >
                 <span className="truncate font-medium">
@@ -1309,22 +1351,66 @@ export default function App() {
 
             <div className="lg:col-span-2 relative">
               <label className="block text-[10px] font-bold uppercase tracking-wider text-[#003366] mb-1">
-                Canal de Origen
+                Tipo de Campaña
               </label>
               <button
                 type="button"
-                onClick={() => setMedioDropdownOpen(!medioDropdownOpen)}
+                onClick={() => {
+                  setModalidadDropdownOpen(!modalidadDropdownOpen);
+                  setAsesorDropdownOpen(false);
+                  setMedioDropdownOpen(false);
+                }}
                 className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded border border-slate-300 bg-white text-left"
               >
                 <span className="truncate font-medium">
+                  {selectedModalidades.length === 0
+                    ? 'Todas las Campañas'
+                    : `${selectedModalidades.length} seleccionadas`}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              </button>
+              {modalidadDropdownOpen && (
+                <div className="absolute z-30 mt-1 w-72 bg-white rounded shadow-lg border border-slate-200 max-h-60 overflow-y-auto p-1.5 space-y-1">
+                  {filterOptions.modalidades.map((mod) => (
+                    <label
+                      key={mod}
+                      className="flex items-center gap-2 px-2 py-1 text-xs rounded hover:bg-slate-100 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedModalidades.includes(mod)}
+                        onChange={() => toggleModalidad(mod)}
+                        className="rounded border-slate-300 text-[#003366]"
+                      />
+                      <span className="truncate" title={mod}>{mod}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-1 relative">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#003366] mb-1">
+                Origen
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setMedioDropdownOpen(!medioDropdownOpen);
+                  setAsesorDropdownOpen(false);
+                  setModalidadDropdownOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2 py-1.5 text-xs rounded border border-slate-300 bg-white text-left"
+              >
+                <span className="truncate font-medium">
                   {selectedMedios.length === 0
-                    ? 'Todos los Canales'
-                    : `${selectedMedios.length} seleccionados`}
+                    ? 'Todos'
+                    : `${selectedMedios.length} sel.`}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
               {medioDropdownOpen && (
-                <div className="absolute z-30 mt-1 w-full bg-white rounded shadow-lg border border-slate-200 max-h-56 overflow-y-auto p-1.5 space-y-1">
+                <div className="absolute z-30 mt-1 w-48 bg-white rounded shadow-lg border border-slate-200 max-h-56 overflow-y-auto p-1.5 space-y-1">
                   {filterOptions.medios.map((medio) => (
                     <label
                       key={medio}
@@ -2201,6 +2287,149 @@ export default function App() {
           </div>
         </section>
 
+        {/* FILA 3.5: RENDIMIENTO POR TIPO DE CAMPAÑA (MODALIDAD(E)) */}
+        <section className="bg-white rounded-lg border border-slate-200/90 p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-4 border-b border-slate-100">
+            <div>
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-[#003366]" />
+                <h2 className="text-sm font-bold text-[#002B5B] uppercase tracking-wide">
+                  Rendimiento por Tipo de Campaña
+                </h2>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Comparativa de leads captados, abordados, contacto efectivo y ventas cerradas por campaña (clic para filtrar)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMaximizedChart('campana')}
+              className="p-1 rounded text-slate-400 hover:text-[#003366] hover:bg-slate-100 transition"
+              title="Maximizar gráfico de campañas"
+            >
+              <Maximize2 className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+            <div className="lg:col-span-6 h-60">
+              {modalidadData.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                  Sin datos de campaña para mostrar
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={modalidadData}
+                    layout="vertical"
+                    margin={{ top: 5, right: 35, left: 10, bottom: 5 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#475569' }} />
+                    <YAxis
+                      type="category"
+                      dataKey="shortName"
+                      width={185}
+                      tick={{ fontSize: 10, fill: '#1E293B', fontWeight: 600 }}
+                    />
+                    <Tooltip
+                      formatter={(val, name) => [val, name]}
+                      labelFormatter={(label, payload) => payload?.[0]?.payload?.modalidad || label}
+                      contentStyle={{
+                        fontSize: '12px',
+                        borderRadius: '8px',
+                        borderColor: '#CBD5E1',
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                    <Bar
+                      dataKey="total"
+                      name="Total Leads"
+                      fill="#003366"
+                      radius={[0, 4, 4, 0]}
+                      barSize={14}
+                      onClick={(entry) => toggleModalidad(entry.modalidad)}
+                      className="cursor-pointer"
+                    >
+                      <LabelList
+                        dataKey="total"
+                        position="right"
+                        fill="#002B5B"
+                        fontSize={10}
+                        fontWeight="bold"
+                      />
+                    </Bar>
+                    <Bar
+                      dataKey="contactados"
+                      name="Contactados Efectivos"
+                      fill="#0D9488"
+                      radius={[0, 4, 4, 0]}
+                      barSize={14}
+                      onClick={(entry) => toggleModalidad(entry.modalidad)}
+                      className="cursor-pointer"
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+
+            <div className="lg:col-span-6 overflow-x-auto max-h-60">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-slate-50">
+                  <tr className="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                    <th className="py-2 px-2">Campaña</th>
+                    <th className="py-2 px-2 text-right">Leads</th>
+                    <th className="py-2 px-2 text-right">% Part.</th>
+                    <th className="py-2 px-2 text-right">Abordados</th>
+                    <th className="py-2 px-2 text-right">Contactados</th>
+                    <th className="py-2 px-2 text-right">Ventas (USD)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {modalidadData.map((m) => (
+                    <tr
+                      key={m.modalidad}
+                      onClick={() => toggleModalidad(m.modalidad)}
+                      className={`cursor-pointer transition ${
+                        selectedModalidades.includes(m.modalidad)
+                          ? 'bg-sky-50 font-semibold'
+                          : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="py-2 px-2 font-semibold text-[#002B5B] max-w-[220px] truncate" title={m.modalidad}>
+                        {m.modalidad}
+                      </td>
+                      <td className="py-2 px-2 text-right font-bold text-slate-800">
+                        {m.total}
+                      </td>
+                      <td className="py-2 px-2 text-right text-slate-600">
+                        {m.pctTotal}%
+                      </td>
+                      <td className="py-2 px-2 text-right text-[#005691] font-medium">
+                        {m.gestionados}
+                      </td>
+                      <td className="py-2 px-2 text-right whitespace-nowrap">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800">
+                          {m.contactados} ({m.tasaContacto}%)
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-right whitespace-nowrap">
+                        {m.ventas > 0 ? (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
+                            {m.ventas} ({formatUsd(m.montoUsd)})
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         {/* FILA 4: TABLA DETALLADA */}
         <section
           className={
@@ -2375,6 +2604,7 @@ export default function App() {
                   {maximizedChart === 'proceso' && 'Estatus Operativo del Proceso'}
                   {maximizedChart === 'asesor' && 'Distribución y Avance por Asesor'}
                   {maximizedChart === 'origen' && 'Canales de Captación'}
+                  {maximizedChart === 'campana' && 'Rendimiento por Tipo de Campaña'}
                   {maximizedChart === 'gestion' &&
                     `Análisis de Participación por Última Gestión (${
                       soloAbordadosGestion ? 'Base 100%: Solo Leads Abordados' : 'Base 100%: Total Leads Recibidos'
@@ -2516,6 +2746,33 @@ export default function App() {
                     <Tooltip contentStyle={{ fontSize: '14px' }} />
                     <Legend wrapperStyle={{ fontSize: '13px' }} />
                   </PieChart>
+                </ResponsiveContainer>
+              )}
+
+              {maximizedChart === 'campana' && (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={modalidadData}
+                    layout="vertical"
+                    margin={{ top: 20, right: 60, left: 40, bottom: 20 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 13 }} />
+                    <YAxis
+                      type="category"
+                      dataKey="modalidad"
+                      width={260}
+                      tick={{ fontSize: 12, fontWeight: 'bold', fill: '#1E293B' }}
+                    />
+                    <Tooltip contentStyle={{ fontSize: '13px', borderRadius: '8px' }} />
+                    <Legend wrapperStyle={{ fontSize: '13px' }} />
+                    <Bar dataKey="total" name="Total Leads" fill="#003366" radius={[0, 6, 6, 0]} barSize={22}>
+                      <LabelList dataKey="total" position="right" fill="#002B5B" fontSize={12} fontWeight="bold" />
+                    </Bar>
+                    <Bar dataKey="contactados" name="Contactados Efectivos" fill="#0D9488" radius={[0, 6, 6, 0]} barSize={22}>
+                      <LabelList dataKey="contactados" position="right" fill="#0D9488" fontSize={12} fontWeight="bold" />
+                    </Bar>
+                  </BarChart>
                 </ResponsiveContainer>
               )}
 
