@@ -179,7 +179,7 @@
       );
     }
 
-    const requiredCols = ['PROCESO', 'USUARIO', 'CERTIFICADO'];
+    const requiredCols = ['MEDIO CONTACTO', 'PROCESO', 'USUARIO', 'CERTIFICADO'];
     let visibleHeaders = getVisibleTableHeaders(table);
     const missing = requiredCols.filter(
       (req) => !visibleHeaders.some((h) => h === req || h.includes(req))
@@ -291,10 +291,8 @@
       const table = findProspectosTable();
       if (!table) break;
 
-      const visibleThs = Array.from(table.querySelectorAll('thead tr th')).filter((th) =>
-        isVisible(th)
-      );
-      const headers = visibleThs.map((th) => normalizeHeader(th.innerText));
+      const allThs = Array.from(table.querySelectorAll('thead tr:first-child th'));
+      const visibleThs = allThs.filter((th) => isVisible(th));
 
       const trs = Array.from(table.querySelectorAll('tbody tr'));
       let rowsInPage = 0;
@@ -308,13 +306,18 @@
           continue;
         }
 
-        const tds = Array.from(tr.querySelectorAll('td')).filter((td) => isVisible(td));
+        const allTds = Array.from(tr.querySelectorAll('td'));
+        const useAll = allThs.length > 0 && allThs.length === allTds.length;
+        const headers = (useAll ? allThs : visibleThs).map((th) =>
+          normalizeHeader(th.innerText || th.textContent)
+        );
+        const tds = useAll ? allTds : allTds.filter((td) => isVisible(td));
         if (tds.length < 3) continue;
 
         const rowMap = {};
         tds.forEach((td, idx) => {
           const hKey = headers[idx] || `COL_${idx}`;
-          rowMap[hKey] = cleanText(td.innerText);
+          rowMap[hKey] = cleanText(td.innerText || td.textContent);
         });
 
         const getCol = (candidates) => {
@@ -344,7 +347,7 @@
           certificados: !isNaN(certNum) && certNum > 0 ? certNum : '',
           usuario_asignado: getCol(['USUARIO ASIG']),
           modalidad: getCol(['MODALIDADE', 'MODALIDAD']),
-          medio_contacto: getCol(['MEDIO CONTACTO']),
+          medio_contacto: getCol(['MEDIO CONTACTO', 'MEDIO DE CONTACTO', 'MEDIO']),
           ultima_gestion: getCol(['ULTIMA GESTION']),
           fecha_prog_gestion: normalizeDateIso(
             getCol(['FECHA PROG GESTION', 'FECHA PROG'])
