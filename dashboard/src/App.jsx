@@ -363,6 +363,34 @@ export default function App() {
   const [maximizedChart, setMaximizedChart] = useState(null);
 
   const logsEndRef = useRef(null);
+  const filtersContainerRef = useRef(null);
+
+  useEffect(() => {
+    if (!asesorDropdownOpen && !medioDropdownOpen && !modalidadDropdownOpen) return;
+
+    const handleClickOutside = (e) => {
+      if (filtersContainerRef.current && !filtersContainerRef.current.contains(e.target)) {
+        setAsesorDropdownOpen(false);
+        setMedioDropdownOpen(false);
+        setModalidadDropdownOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setAsesorDropdownOpen(false);
+        setMedioDropdownOpen(false);
+        setModalidadDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [asesorDropdownOpen, medioDropdownOpen, modalidadDropdownOpen]);
 
   const isLocalHost =
     typeof window !== 'undefined' &&
@@ -635,6 +663,97 @@ export default function App() {
       }
       return true;
     });
+  }, [
+    prospectos,
+    dateFrom,
+    dateTo,
+    selectedAsesores,
+    selectedMedios,
+    selectedProceso,
+    selectedModalidades,
+    selectedGestion,
+    searchQuery,
+  ]);
+
+  // Opciones dinámicas con conteo y ocultamiento de ítems en 0 según filtros activos
+  const facetedFilterOptions = useMemo(() => {
+    const matchesBaseFilters = (item, ignoreField) => {
+      if (dateFrom && item.fecha_contacto && item.fecha_contacto < dateFrom) return false;
+      if (dateTo && item.fecha_contacto && item.fecha_contacto > dateTo) return false;
+
+      const itemAsesor =
+        resolveAdvisorName(item.usuario_asignado || item.usuario_creador) || 'SIN ASIGNAR';
+      if (ignoreField !== 'asesor' && selectedAsesores.length > 0 && !selectedAsesores.includes(itemAsesor)) {
+        return false;
+      }
+
+      const itemMedio = item.medio_contacto ? item.medio_contacto.trim().toUpperCase() : 'NO ESPECIFICADO';
+      if (ignoreField !== 'medio' && selectedMedios.length > 0 && !selectedMedios.includes(itemMedio)) {
+        return false;
+      }
+
+      const itemProceso = resolveProcesoLabel(item.proceso);
+      if (selectedProceso !== 'TODOS' && itemProceso !== selectedProceso) {
+        return false;
+      }
+
+      const itemModalidad = (item.modalidad || 'SIN MODALIDAD').trim();
+      if (
+        ignoreField !== 'modalidad' &&
+        selectedModalidades.length > 0 &&
+        !selectedModalidades.includes(itemModalidad)
+      ) {
+        return false;
+      }
+
+      const itemGestion = item.ultima_gestion ? item.ultima_gestion.trim().toUpperCase() : 'SIN GESTIÓN';
+      if (selectedGestion !== 'TODOS' && itemGestion !== selectedGestion) {
+        return false;
+      }
+
+      if (searchQuery.trim() !== '') {
+        const q = searchQuery.toLowerCase();
+        const matchPersona = (item.persona || '').toLowerCase().includes(q);
+        const matchObs = (item.observaciones || '').toLowerCase().includes(q);
+        const matchAsesor = itemAsesor.toLowerCase().includes(q);
+        if (!matchPersona && !matchObs && !matchAsesor) return false;
+      }
+
+      return true;
+    };
+
+    const asesorCounts = {};
+    const modalidadCounts = {};
+    const medioCounts = {};
+
+    prospectos.forEach((item) => {
+      if (matchesBaseFilters(item, 'asesor')) {
+        const a = resolveAdvisorName(item.usuario_asignado || item.usuario_creador) || 'SIN ASIGNAR';
+        asesorCounts[a] = (asesorCounts[a] || 0) + 1;
+      }
+      if (matchesBaseFilters(item, 'modalidad')) {
+        const mod = (item.modalidad || 'SIN MODALIDAD').trim();
+        modalidadCounts[mod] = (modalidadCounts[mod] || 0) + 1;
+      }
+      if (matchesBaseFilters(item, 'medio')) {
+        const med = item.medio_contacto ? item.medio_contacto.trim().toUpperCase() : 'NO ESPECIFICADO';
+        medioCounts[med] = (medioCounts[med] || 0) + 1;
+      }
+    });
+
+    const buildList = (countsMap, selectedList) => {
+      const keys = new Set([...Object.keys(countsMap), ...selectedList]);
+      return Array.from(keys)
+        .map((name) => ({ name, count: countsMap[name] || 0 }))
+        .filter((opt) => opt.count > 0 || selectedList.includes(opt.name))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    };
+
+    return {
+      asesores: buildList(asesorCounts, selectedAsesores),
+      modalidades: buildList(modalidadCounts, selectedModalidades),
+      medios: buildList(medioCounts, selectedMedios),
+    };
   }, [
     prospectos,
     dateFrom,
@@ -1309,6 +1428,7 @@ export default function App() {
               </div>
             </div>
 
+            <div ref={filtersContainerRef} className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-5 gap-3 contents">
             <div className="lg:col-span-2 relative">
               <label className="block text-[10px] font-bold uppercase tracking-wider text-[#003366] mb-1">
                 Asesor Responsable
@@ -1320,31 +1440,70 @@ export default function App() {
                   setMedioDropdownOpen(false);
                   setModalidadDropdownOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded border border-slate-300 bg-white text-left"
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-md border transition-all duration-150 text-left ${
+                  asesorDropdownOpen || selectedAsesores.length > 0
+                    ? 'border-[#009FE3] bg-sky-50/50 text-[#003366] shadow-sm ring-2 ring-[#009FE3]/15'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-[#009FE3]/70 hover:bg-slate-50/60'
+                }`}
               >
-                <span className="truncate font-medium">
-                  {selectedAsesores.length === 0
-                    ? 'Todos los Asesores'
-                    : `${selectedAsesores.length} seleccionados`}
+                <span className="truncate font-medium flex items-center gap-1.5">
+                  {selectedAsesores.length === 0 ? (
+                    'Todos los Asesores'
+                  ) : (
+                    <>
+                      <span>Asesores</span>
+                      <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-[#009FE3] text-white">
+                        {selectedAsesores.length}
+                      </span>
+                    </>
+                  )}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    asesorDropdownOpen ? 'rotate-180 text-[#009FE3]' : 'text-slate-400'
+                  }`}
+                />
               </button>
               {asesorDropdownOpen && (
-                <div className="absolute z-30 mt-1 w-full bg-white rounded shadow-lg border border-slate-200 max-h-56 overflow-y-auto p-1.5 space-y-1">
-                  {filterOptions.asesores.map((asesor) => (
-                    <label
-                      key={asesor}
-                      className="flex items-center gap-2 px-2 py-1 text-xs rounded hover:bg-slate-100 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedAsesores.includes(asesor)}
-                        onChange={() => toggleAsesor(asesor)}
-                        className="rounded border-slate-300 text-[#003366]"
-                      />
-                      <span className="truncate">{asesor}</span>
-                    </label>
-                  ))}
+                <div className="absolute z-30 mt-1.5 w-full bg-white rounded-lg shadow-xl border border-slate-200/90 ring-1 ring-black/5 max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+                  {facetedFilterOptions.asesores.length === 0 ? (
+                    <div className="px-2.5 py-2 text-xs text-slate-400 text-center">
+                      Sin datos para este filtro
+                    </div>
+                  ) : (
+                    facetedFilterOptions.asesores.map(({ name: asesor, count }) => {
+                      const isSelected = selectedAsesores.includes(asesor);
+                      return (
+                        <label
+                          key={asesor}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-md cursor-pointer transition-colors duration-100 ${
+                            isSelected
+                              ? 'bg-sky-50 text-[#003366] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-100/80'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleAsesor(asesor)}
+                              className="w-3.5 h-3.5 rounded border-slate-300 accent-[#009FE3] cursor-pointer shrink-0"
+                            />
+                            <span className="truncate" title={asesor}>{asesor}</span>
+                          </div>
+                          <span
+                            className={`shrink-0 px-1.5 py-0.5 text-[10px] font-semibold rounded-full ${
+                              isSelected
+                                ? 'bg-[#009FE3]/15 text-[#003366]'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
                 </div>
               )}
             </div>
@@ -1360,31 +1519,70 @@ export default function App() {
                   setAsesorDropdownOpen(false);
                   setMedioDropdownOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded border border-slate-300 bg-white text-left"
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-md border transition-all duration-150 text-left ${
+                  modalidadDropdownOpen || selectedModalidades.length > 0
+                    ? 'border-[#009FE3] bg-sky-50/50 text-[#003366] shadow-sm ring-2 ring-[#009FE3]/15'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-[#009FE3]/70 hover:bg-slate-50/60'
+                }`}
               >
-                <span className="truncate font-medium">
-                  {selectedModalidades.length === 0
-                    ? 'Todas las Campañas'
-                    : `${selectedModalidades.length} seleccionadas`}
+                <span className="truncate font-medium flex items-center gap-1.5">
+                  {selectedModalidades.length === 0 ? (
+                    'Todas las Campañas'
+                  ) : (
+                    <>
+                      <span>Campañas</span>
+                      <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-[#009FE3] text-white">
+                        {selectedModalidades.length}
+                      </span>
+                    </>
+                  )}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    modalidadDropdownOpen ? 'rotate-180 text-[#009FE3]' : 'text-slate-400'
+                  }`}
+                />
               </button>
               {modalidadDropdownOpen && (
-                <div className="absolute z-30 mt-1 w-72 bg-white rounded shadow-lg border border-slate-200 max-h-60 overflow-y-auto p-1.5 space-y-1">
-                  {filterOptions.modalidades.map((mod) => (
-                    <label
-                      key={mod}
-                      className="flex items-center gap-2 px-2 py-1 text-xs rounded hover:bg-slate-100 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedModalidades.includes(mod)}
-                        onChange={() => toggleModalidad(mod)}
-                        className="rounded border-slate-300 text-[#003366]"
-                      />
-                      <span className="truncate" title={mod}>{mod}</span>
-                    </label>
-                  ))}
+                <div className="absolute z-30 mt-1.5 w-80 bg-white rounded-lg shadow-xl border border-slate-200/90 ring-1 ring-black/5 max-h-64 overflow-y-auto p-1.5 space-y-0.5">
+                  {facetedFilterOptions.modalidades.length === 0 ? (
+                    <div className="px-2.5 py-2 text-xs text-slate-400 text-center">
+                      Sin datos para este filtro
+                    </div>
+                  ) : (
+                    facetedFilterOptions.modalidades.map(({ name: mod, count }) => {
+                      const isSelected = selectedModalidades.includes(mod);
+                      return (
+                        <label
+                          key={mod}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-md cursor-pointer transition-colors duration-100 ${
+                            isSelected
+                              ? 'bg-sky-50 text-[#003366] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-100/80'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleModalidad(mod)}
+                              className="w-3.5 h-3.5 rounded border-slate-300 accent-[#009FE3] cursor-pointer shrink-0"
+                            />
+                            <span className="truncate" title={mod}>{mod}</span>
+                          </div>
+                          <span
+                            className={`shrink-0 px-1.5 py-0.5 text-[10px] font-semibold rounded-full ${
+                              isSelected
+                                ? 'bg-[#009FE3]/15 text-[#003366]'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
                 </div>
               )}
             </div>
@@ -1400,33 +1598,73 @@ export default function App() {
                   setAsesorDropdownOpen(false);
                   setModalidadDropdownOpen(false);
                 }}
-                className="w-full flex items-center justify-between px-2 py-1.5 text-xs rounded border border-slate-300 bg-white text-left"
+                className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md border transition-all duration-150 text-left ${
+                  medioDropdownOpen || selectedMedios.length > 0
+                    ? 'border-[#009FE3] bg-sky-50/50 text-[#003366] shadow-sm ring-2 ring-[#009FE3]/15'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-[#009FE3]/70 hover:bg-slate-50/60'
+                }`}
               >
-                <span className="truncate font-medium">
-                  {selectedMedios.length === 0
-                    ? 'Todos'
-                    : `${selectedMedios.length} sel.`}
+                <span className="truncate font-medium flex items-center gap-1">
+                  {selectedMedios.length === 0 ? (
+                    'Todos'
+                  ) : (
+                    <>
+                      <span>Sel.</span>
+                      <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-[#009FE3] text-white">
+                        {selectedMedios.length}
+                      </span>
+                    </>
+                  )}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    medioDropdownOpen ? 'rotate-180 text-[#009FE3]' : 'text-slate-400'
+                  }`}
+                />
               </button>
               {medioDropdownOpen && (
-                <div className="absolute z-30 mt-1 w-48 bg-white rounded shadow-lg border border-slate-200 max-h-56 overflow-y-auto p-1.5 space-y-1">
-                  {filterOptions.medios.map((medio) => (
-                    <label
-                      key={medio}
-                      className="flex items-center gap-2 px-2 py-1 text-xs rounded hover:bg-slate-100 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedMedios.includes(medio)}
-                        onChange={() => toggleMedio(medio)}
-                        className="rounded border-slate-300 text-[#003366]"
-                      />
-                      <span className="truncate">{medio}</span>
-                    </label>
-                  ))}
+                <div className="absolute z-30 mt-1.5 w-52 bg-white rounded-lg shadow-xl border border-slate-200/90 ring-1 ring-black/5 max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+                  {facetedFilterOptions.medios.length === 0 ? (
+                    <div className="px-2.5 py-2 text-xs text-slate-400 text-center">
+                      Sin datos para este filtro
+                    </div>
+                  ) : (
+                    facetedFilterOptions.medios.map(({ name: medio, count }) => {
+                      const isSelected = selectedMedios.includes(medio);
+                      return (
+                        <label
+                          key={medio}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-md cursor-pointer transition-colors duration-100 ${
+                            isSelected
+                              ? 'bg-sky-50 text-[#003366] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-100/80'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleMedio(medio)}
+                              className="w-3.5 h-3.5 rounded border-slate-300 accent-[#009FE3] cursor-pointer shrink-0"
+                            />
+                            <span className="truncate" title={medio}>{medio}</span>
+                          </div>
+                          <span
+                            className={`shrink-0 px-1.5 py-0.5 text-[10px] font-semibold rounded-full ${
+                              isSelected
+                                ? 'bg-[#009FE3]/15 text-[#003366]'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
                 </div>
               )}
+            </div>
             </div>
 
             <div className="lg:col-span-1">

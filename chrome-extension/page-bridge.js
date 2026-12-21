@@ -53,7 +53,16 @@
             }
           });
           if (String($sel.val()) !== String(bestVal)) {
-            $sel.val(bestVal).trigger('change');
+            const lenNum = parseInt(bestVal, 10);
+            if ($.fn && $.fn.dataTable) {
+              const $table = $('.dataTables_wrapper table.dataTable').first();
+              if ($table.length > 0 && !isNaN(lenNum)) {
+                $table.DataTable().page.len(lenNum).draw();
+                return;
+              }
+            }
+            $sel.val(bestVal);
+            $sel[0].dispatchEvent(new Event('change', { bubbles: true }));
           }
         }
       } catch (e) {
