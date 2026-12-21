@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import SinExitoAnalysis from './components/SinExitoAnalysis';
 import {
   Play,
   RefreshCw,
@@ -2667,6 +2668,12 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        {/* NUEVA SECCIÓN BI: ANÁLISIS DE LLAMADAS SIN ÉXITO */}
+        <SinExitoAnalysis
+          prospectos={filteredProspectos}
+          resolveAdvisorName={resolveAdvisorName}
+        />
 
         {/* FILA 4: TABLA DETALLADA */}
         <section
