@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import SinExitoAnalysis from './components/SinExitoAnalysis';
+import GestionComercialTab from './components/gestion-comercial/GestionComercialTab';
 import {
   Play,
   RefreshCw,
@@ -339,6 +340,9 @@ export default function App() {
   const [webhookUrl, setWebhookUrl] = useState('');
   const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [savingWebhook, setSavingWebhook] = useState(false);
+
+  // Pestaña principal activa ('marketing' | 'gestion')
+  const [activeMainTab, setActiveMainTab] = useState('marketing');
 
   // Filtros interactivos estilo Power BI
   const [dateFrom, setDateFrom] = useState('');
@@ -1389,6 +1393,48 @@ export default function App() {
         )}
       </header>
 
+      {/* NAVEGACIÓN DE PESTAÑAS PRINCIPALES */}
+      <div className="bg-[#001f44] border-b border-white/10">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center gap-1 pt-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveMainTab('marketing')}
+            className={`px-4 py-2 text-xs font-bold rounded-t-lg transition-colors flex items-center gap-2 ${
+              activeMainTab === 'marketing'
+                ? 'bg-white text-[#002B5B] shadow-sm'
+                : 'text-sky-100/80 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            Marketing & Leads (Átix)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveMainTab('gestion')}
+            className={`px-4 py-2 text-xs font-bold rounded-t-lg transition-colors flex items-center gap-2 ${
+              activeMainTab === 'gestion'
+                ? 'bg-slate-100 text-[#002B5B] shadow-sm'
+                : 'text-sky-100/80 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5" />
+            Dirección Comercial, Cartera Propia & Compromisos 2027
+          </button>
+        </div>
+      </div>
+
+      {activeMainTab === 'gestion' ? (
+        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 flex-1">
+          <GestionComercialTab
+            prospectos={prospectos}
+            webhookUrl={
+              localStorage.getItem('ATIX_WEBHOOK_URL') || webhookUrl || DEFAULT_CLOUD_WEBHOOK
+            }
+            resolveAdvisorName={resolveAdvisorName}
+          />
+        </main>
+      ) : (
+      <>
       {/* BARRA DE FILTROS LIMPIOS (SLICERS) */}
       <div className="bg-white border-b border-slate-200 shadow-sm">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3">
@@ -2836,6 +2882,8 @@ export default function App() {
           </div>
         </section>
       </main>
+      </>
+      )}
 
       {/* MODAL PARA MAXIMIZAR CUALQUIER GRÁFICO */}
       {maximizedChart && (

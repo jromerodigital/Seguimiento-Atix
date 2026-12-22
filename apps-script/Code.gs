@@ -37,7 +37,8 @@ var DEFAULT_HEADERS = [
   'FECHA PROG. GESTIÓN',
   'OBSERVACIONES',
   'PROCESO',
-  'USUARIO'
+  'USUARIO',
+  'FECHA GESTIÓN'
 ];
 
 function normalizeHeader_(text) {
@@ -110,7 +111,8 @@ function resolveColumnMap_(sheet) {
     fecha_prog_gestion: findIdx(['FECHA PROG GESTION', 'FECHA PROG'], 7),
     observaciones: findIdx(['OBSERVACIONES'], 8),
     proceso: findIdx(['PROCESO', 'ESTATUS'], 9),
-    usuario_creador: findIdx(['USUARIO'], 10)
+    usuario_creador: findIdx(['USUARIO'], 10),
+    fecha_gestion: findIdx(['FECHA GESTION', 'FECHA GESTIÓN'], 11)
   };
 }
 
@@ -152,6 +154,26 @@ function doPost(e) {
     }
 
     var body = JSON.parse(e.postData.contents);
+
+    // Rutas del Módulo de Dirección Comercial, Cartera Propia & Compromisos
+    if (body && body.action) {
+      if (body.action === 'setupGestionComercial') {
+        return buildJsonResponse_(setupGestionComercialSheets());
+      }
+      if (body.action === 'saveAsesores') {
+        return handleSaveAsesores_(body);
+      }
+      if (body.action === 'saveCompromisos') {
+        return handleSaveCompromisos_(body);
+      }
+      if (body.action === 'saveSeguimiento') {
+        return handleSaveSeguimiento_(body);
+      }
+      if (body.action === 'saveClientesCalientes') {
+        return handleSaveClientesCalientes_(body);
+      }
+    }
+
     var sheetName = body.hoja || DEFAULT_SHEET_NAME;
     var incomingList = Array.isArray(body) ? body : (body.prospectos || []);
 
@@ -228,6 +250,9 @@ function doPost(e) {
         if (item.usuario_creador) {
           rowArr[colMap.usuario_creador] = item.usuario_creador;
         }
+        if (colMap.fecha_gestion >= 0 && item.fecha_gestion !== undefined) {
+          rowArr[colMap.fecha_gestion] = item.fecha_gestion || rowArr[colMap.fecha_gestion] || '';
+        }
 
         actualizados++;
       } else {
@@ -245,6 +270,9 @@ function doPost(e) {
         newRow[colMap.observaciones] = item.observaciones || '';
         newRow[colMap.proceso] = item.proceso || '';
         newRow[colMap.usuario_creador] = item.usuario_creador || '';
+        if (colMap.fecha_gestion >= 0) {
+          newRow[colMap.fecha_gestion] = item.fecha_gestion || '';
+        }
 
         rowsToAppend.push(newRow);
         existingMap[uniqueKey] = -1;
@@ -280,6 +308,11 @@ function doPost(e) {
  */
 function doGet(e) {
   try {
+    var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action).trim() : '';
+    if (action === 'getGestionComercial') {
+      return handleGetGestionComercial_(e.parameter.mes || '');
+    }
+
     var sheetName = (e && e.parameter && e.parameter.hoja) ? e.parameter.hoja : DEFAULT_SHEET_NAME;
     var sheet = getOrCreateSheet_(sheetName);
     var colMap = resolveColumnMap_(sheet);
@@ -310,7 +343,8 @@ function doGet(e) {
         fecha_prog_gestion: formatCellDate_(row[colMap.fecha_prog_gestion]),
         observaciones: String(row[colMap.observaciones] || '').trim(),
         proceso: String(row[colMap.proceso] || '').trim(),
-        usuario_creador: String(row[colMap.usuario_creador] || '').trim()
+        usuario_creador: String(row[colMap.usuario_creador] || '').trim(),
+        fecha_gestion: colMap.fecha_gestion >= 0 && row[colMap.fecha_gestion] !== undefined ? String(row[colMap.fecha_gestion]).trim() : ''
       });
     }
 
@@ -329,4 +363,387 @@ function buildJsonResponse_(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ============================================================================
+// MÓDULO DIRECCIÓN COMERCIAL, CARTERA PROPIA & COMPROMISOS (2027+)
+// ============================================================================
+
+var SHEET_ASESORES = 'Equipo_Asesores';
+var HEADERS_ASESORES = [
+  'ID_ASESOR',
+  'NOMBRE',
+  'USUARIO_ATIX',
+  'SUPERVISOR',
+  'EQUIPO',
+  'FECHA_INGRESO',
+  'META_DIARIA_CP',
+  'ESTADO'
+];
+
+var SHEET_COMPROMISOS = 'Compromisos_Mensuales';
+var HEADERS_COMPROMISOS = [
+  'MES',
+  'ID_ASESOR',
+  'TICKET_PROMEDIO',
+  'RESULTADO_MES_ANT',
+  'CORTES_JSON',
+  'TOTAL_VENTAS',
+  'MONTO_PROYECTADO',
+  'ACTUALIZADO_EN'
+];
+
+var SHEET_SEGUIMIENTO = 'Seguimiento_Reuniones';
+var HEADERS_SEGUIMIENTO = [
+  'MES',
+  'FECHA_CORTE',
+  'ID_ASESOR',
+  'PROSPECTOS_MKT',
+  'PROSPECTOS_CP',
+  'PROSPECTOS_AJUSTE',
+  'CITAS',
+  'SEPARACIONES',
+  'VENTAS',
+  'INMUEBLE',
+  'ADV',
+  'ACTUALIZADO_EN'
+];
+
+var SHEET_CLIENTES_CALIENTES = 'Clientes_Calientes';
+var HEADERS_CLIENTES_CALIENTES = [
+  'ID_REGISTRO',
+  'MES',
+  'FECHA_REUNION',
+  'ID_ASESOR',
+  'CLIENTE',
+  'ORIGEN',
+  'MONTO_ESTIMADO',
+  'FECHA_CIERRE_EST',
+  'ETAPA',
+  'OBSERVACION'
+];
+
+function ensureCustomSheet_(sheetName, headers) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName);
+    sheet.appendRow(headers);
+    var headerRange = sheet.getRange(1, 1, 1, headers.length);
+    headerRange.setFontWeight('bold');
+    headerRange.setBackground('#002B5B');
+    headerRange.setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+    for (var c = 1; c <= headers.length; c++) {
+      sheet.autoResizeColumn(c);
+    }
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+/**
+ * Función ejecutable manualmente desde el editor de Apps Script
+ * Crea las 4 hojas nuevas del módulo de Dirección Comercial sin alterar "Data".
+ */
+function setupGestionComercialSheets() {
+  ensureCustomSheet_(SHEET_ASESORES, HEADERS_ASESORES);
+  ensureCustomSheet_(SHEET_COMPROMISOS, HEADERS_COMPROMISOS);
+  ensureCustomSheet_(SHEET_SEGUIMIENTO, HEADERS_SEGUIMIENTO);
+  ensureCustomSheet_(SHEET_CLIENTES_CALIENTES, HEADERS_CLIENTES_CALIENTES);
+  return {
+    ok: true,
+    sheets: [SHEET_ASESORES, SHEET_COMPROMISOS, SHEET_SEGUIMIENTO, SHEET_CLIENTES_CALIENTES],
+    message: 'Hojas de Dirección Comercial verificadas/creadas correctamente.'
+  };
+}
+
+function readSheetRowsAsObjects_(sheetName, headers) {
+  var sheet = ensureCustomSheet_(sheetName, headers);
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+  var values = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
+  var list = [];
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    var obj = {};
+    var hasData = false;
+    for (var j = 0; j < headers.length; j++) {
+      var val = r[j];
+      if (Object.prototype.toString.call(val) === '[object Date]' && !isNaN(val.getTime())) {
+        val = Utilities.formatDate(val, Session.getScriptTimeZone() || 'America/Lima', 'yyyy-MM-dd');
+      }
+      obj[headers[j]] = val !== undefined && val !== null ? val : '';
+      if (String(obj[headers[j]]).trim() !== '') hasData = true;
+    }
+    if (hasData) list.push(obj);
+  }
+  return list;
+}
+
+function normalizeMes_(val) {
+  if (!val) return '';
+  if (Object.prototype.toString.call(val) === '[object Date]' && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone() || 'America/Lima', 'yyyy-MM');
+  }
+  var s = String(val).trim();
+  var m = s.match(/^(\d{4})-(\d{2})/);
+  if (m) return m[1] + '-' + m[2];
+  return s;
+}
+
+function handleGetGestionComercial_(mes) {
+  var targetMes = normalizeMes_(mes);
+  var asesoresRaw = readSheetRowsAsObjects_(SHEET_ASESORES, HEADERS_ASESORES);
+  var compromisosRaw = readSheetRowsAsObjects_(SHEET_COMPROMISOS, HEADERS_COMPROMISOS);
+  var seguimientosRaw = readSheetRowsAsObjects_(SHEET_SEGUIMIENTO, HEADERS_SEGUIMIENTO);
+  var clientesRaw = readSheetRowsAsObjects_(SHEET_CLIENTES_CALIENTES, HEADERS_CLIENTES_CALIENTES);
+
+  var mesesMap = {};
+  compromisosRaw.forEach(function (c) {
+    var m = normalizeMes_(c.MES);
+    if (m) mesesMap[m] = true;
+  });
+  seguimientosRaw.forEach(function (s) {
+    var m = normalizeMes_(s.MES);
+    if (m) mesesMap[m] = true;
+  });
+
+  var compromisos = compromisosRaw
+    .filter(function (c) { return !targetMes || normalizeMes_(c.MES) === targetMes; })
+    .map(function (c) {
+      var cortes = {};
+      try {
+        cortes = c.CORTES_JSON ? JSON.parse(String(c.CORTES_JSON)) : {};
+      } catch (err) {
+        cortes = {};
+      }
+      return {
+        mes: normalizeMes_(c.MES),
+        id_asesor: String(c.ID_ASESOR).trim(),
+        ticket_promedio: Number(c.TICKET_PROMEDIO) || 50000,
+        resultado_mes_ant: Number(c.RESULTADO_MES_ANT) || 0,
+        cortes: cortes,
+        total_ventas: Number(c.TOTAL_VENTAS) || 0,
+        monto_proyectado: Number(c.MONTO_PROYECTADO) || 0,
+        actualizado_en: String(c.ACTUALIZADO_EN || '')
+      };
+    });
+
+  var seguimientos = seguimientosRaw
+    .filter(function (s) { return !targetMes || normalizeMes_(s.MES) === targetMes; })
+    .map(function (s) {
+      return {
+        mes: normalizeMes_(s.MES),
+        fecha_corte: formatCellDate_(s.FECHA_CORTE),
+        id_asesor: String(s.ID_ASESOR).trim(),
+        prospectos_mkt: Number(s.PROSPECTOS_MKT) || 0,
+        prospectos_cp: Number(s.PROSPECTOS_CP) || 0,
+        prospectos_ajuste: s.PROSPECTOS_AJUSTE === '' ? '' : Number(s.PROSPECTOS_AJUSTE),
+        citas: Number(s.CITAS) || 0,
+        separaciones: Number(s.SEPARACIONES) || 0,
+        ventas: Number(s.VENTAS) || 0,
+        inmueble: Number(s.INMUEBLE) || 0,
+        adv: Number(s.ADV) || 0,
+        actualizado_en: String(s.ACTUALIZADO_EN || '')
+      };
+    });
+
+  var clientesCalientes = clientesRaw
+    .filter(function (cl) { return !targetMes || normalizeMes_(cl.MES) === targetMes; })
+    .map(function (cl) {
+      return {
+        id_registro: String(cl.ID_REGISTRO).trim(),
+        mes: normalizeMes_(cl.MES),
+        fecha_reunion: formatCellDate_(cl.FECHA_REUNION),
+        id_asesor: String(cl.ID_ASESOR).trim(),
+        cliente: String(cl.CLIENTE || '').trim(),
+        origen: String(cl.ORIGEN || 'MKT').trim(),
+        monto_estimado: Number(cl.MONTO_ESTIMADO) || 50000,
+        fecha_cierre_est: formatCellDate_(cl.FECHA_CIERRE_EST),
+        etapa: String(cl.ETAPA || 'CITA').trim(),
+        observacion: String(cl.OBSERVACION || '').trim()
+      };
+    });
+
+  var asesores = asesoresRaw.map(function (a) {
+    return {
+      id_asesor: String(a.ID_ASESOR).trim(),
+      nombre: String(a.NOMBRE || '').trim(),
+      usuario_atix: String(a.USUARIO_ATIX || '').trim(),
+      supervisor: String(a.SUPERVISOR || 'JORGE ROMERO').trim(),
+      equipo: String(a.EQUIPO || 'EQUIPO 112').trim(),
+      fecha_ingreso: formatCellDate_(a.FECHA_INGRESO),
+      meta_diaria_cp: Number(a.META_DIARIA_CP) || 5,
+      estado: String(a.ESTADO || 'ACTIVO').trim().toUpperCase()
+    };
+  });
+
+  return buildJsonResponse_({
+    ok: true,
+    mes: targetMes,
+    meses_disponibles: Object.keys(mesesMap).sort(),
+    asesores: asesores,
+    compromisos: compromisos,
+    seguimientos: seguimientos,
+    clientesCalientes: clientesCalientes,
+    updated_at: new Date().toISOString()
+  });
+}
+
+function handleSaveAsesores_(body) {
+  var list = Array.isArray(body.asesores) ? body.asesores : [];
+  var sheet = ensureCustomSheet_(SHEET_ASESORES, HEADERS_ASESORES);
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, HEADERS_ASESORES.length).clearContent();
+  }
+  if (list.length > 0) {
+    var rows = list.map(function (a) {
+      return [
+        String(a.id_asesor || '').trim(),
+        String(a.nombre || '').trim().toUpperCase(),
+        String(a.usuario_atix || '').trim().toUpperCase(),
+        String(a.supervisor || 'JORGE ROMERO').trim().toUpperCase(),
+        String(a.equipo || 'EQUIPO 112').trim().toUpperCase(),
+        formatCellDate_(a.fecha_ingreso),
+        Number(a.meta_diaria_cp) || 5,
+        String(a.estado || 'ACTIVO').trim().toUpperCase()
+      ];
+    });
+    sheet.getRange(2, 1, rows.length, HEADERS_ASESORES.length).setValues(rows);
+  }
+  return buildJsonResponse_({ ok: true, total: list.length, updated_at: new Date().toISOString() });
+}
+
+function handleSaveCompromisos_(body) {
+  var mes = normalizeMes_(body.mes);
+  var list = Array.isArray(body.compromisos) ? body.compromisos : [];
+  if (!mes) return buildJsonResponse_({ ok: false, error: 'Falta el parámetro mes.' });
+
+  var sheet = ensureCustomSheet_(SHEET_COMPROMISOS, HEADERS_COMPROMISOS);
+  var existing = readSheetRowsAsObjects_(SHEET_COMPROMISOS, HEADERS_COMPROMISOS);
+  var keptRows = [];
+  for (var i = 0; i < existing.length; i++) {
+    if (normalizeMes_(existing[i].MES) !== mes) {
+      var rowOut = HEADERS_COMPROMISOS.map(function (h) { return existing[i][h]; });
+      rowOut[0] = "'" + normalizeMes_(existing[i].MES);
+      keptRows.push(rowOut);
+    }
+  }
+
+  var nowIso = new Date().toISOString();
+  list.forEach(function (c) {
+    keptRows.push([
+      "'" + mes,
+      String(c.id_asesor || '').trim(),
+      Number(c.ticket_promedio) || 50000,
+      Number(c.resultado_mes_ant) || 0,
+      JSON.stringify(c.cortes || {}),
+      Number(c.total_ventas) || 0,
+      Number(c.monto_proyectado) || 0,
+      nowIso
+    ]);
+  });
+
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, HEADERS_COMPROMISOS.length).clearContent();
+  }
+  if (keptRows.length > 0) {
+    sheet.getRange(2, 1, keptRows.length, HEADERS_COMPROMISOS.length).setValues(keptRows);
+  }
+  return buildJsonResponse_({ ok: true, mes: mes, total: list.length, updated_at: nowIso });
+}
+
+function handleSaveSeguimiento_(body) {
+  var mes = normalizeMes_(body.mes);
+  var fechaCorte = formatCellDate_(body.fecha_corte);
+  var list = Array.isArray(body.seguimientos) ? body.seguimientos : [];
+  if (!mes || !fechaCorte) {
+    return buildJsonResponse_({ ok: false, error: 'Falta mes o fecha_corte.' });
+  }
+
+  var sheet = ensureCustomSheet_(SHEET_SEGUIMIENTO, HEADERS_SEGUIMIENTO);
+  var existing = readSheetRowsAsObjects_(SHEET_SEGUIMIENTO, HEADERS_SEGUIMIENTO);
+  var keptRows = [];
+  for (var i = 0; i < existing.length; i++) {
+    var sameMes = normalizeMes_(existing[i].MES) === mes;
+    var sameFecha = formatCellDate_(existing[i].FECHA_CORTE) === fechaCorte;
+    if (!(sameMes && sameFecha)) {
+      var rowOut = HEADERS_SEGUIMIENTO.map(function (h) { return existing[i][h]; });
+      rowOut[0] = "'" + normalizeMes_(existing[i].MES);
+      keptRows.push(rowOut);
+    }
+  }
+
+  var nowIso = new Date().toISOString();
+  list.forEach(function (s) {
+    keptRows.push([
+      "'" + mes,
+      "'" + fechaCorte,
+      String(s.id_asesor || '').trim(),
+      Number(s.prospectos_mkt) || 0,
+      Number(s.prospectos_cp) || 0,
+      s.prospectos_ajuste === '' || s.prospectos_ajuste === null || s.prospectos_ajuste === undefined ? '' : Number(s.prospectos_ajuste),
+      Number(s.citas) || 0,
+      Number(s.separaciones) || 0,
+      Number(s.ventas) || 0,
+      Number(s.inmueble) || 0,
+      Number(s.adv) || 0,
+      nowIso
+    ]);
+  });
+
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, HEADERS_SEGUIMIENTO.length).clearContent();
+  }
+  if (keptRows.length > 0) {
+    sheet.getRange(2, 1, keptRows.length, HEADERS_SEGUIMIENTO.length).setValues(keptRows);
+  }
+  return buildJsonResponse_({ ok: true, mes: mes, fecha_corte: fechaCorte, total: list.length, updated_at: nowIso });
+}
+
+function handleSaveClientesCalientes_(body) {
+  var mes = normalizeMes_(body.mes);
+  var list = Array.isArray(body.clientesCalientes) ? body.clientesCalientes : [];
+  if (!mes) return buildJsonResponse_({ ok: false, error: 'Falta el parámetro mes.' });
+
+  var sheet = ensureCustomSheet_(SHEET_CLIENTES_CALIENTES, HEADERS_CLIENTES_CALIENTES);
+  var existing = readSheetRowsAsObjects_(SHEET_CLIENTES_CALIENTES, HEADERS_CLIENTES_CALIENTES);
+  var keptRows = [];
+  for (var i = 0; i < existing.length; i++) {
+    if (normalizeMes_(existing[i].MES) !== mes) {
+      var rowOut = HEADERS_CLIENTES_CALIENTES.map(function (h) { return existing[i][h]; });
+      rowOut[1] = "'" + normalizeMes_(existing[i].MES);
+      keptRows.push(rowOut);
+    }
+  }
+
+  list.forEach(function (cl) {
+    keptRows.push([
+      String(cl.id_registro || ('CL-' + new Date().getTime())).trim(),
+      "'" + mes,
+      formatCellDate_(cl.fecha_reunion),
+      String(cl.id_asesor || '').trim(),
+      String(cl.cliente || '').trim(),
+      String(cl.origen || 'MKT').trim(),
+      Number(cl.monto_estimado) || 50000,
+      formatCellDate_(cl.fecha_cierre_est),
+      String(cl.etapa || 'CITA').trim(),
+      String(cl.observacion || '').trim()
+    ]);
+  });
+
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, HEADERS_CLIENTES_CALIENTES.length).clearContent();
+  }
+  if (keptRows.length > 0) {
+    sheet.getRange(2, 1, keptRows.length, HEADERS_CLIENTES_CALIENTES.length).setValues(keptRows);
+  }
+  return buildJsonResponse_({ ok: true, mes: mes, total: list.length, updated_at: new Date().toISOString() });
 }

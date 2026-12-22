@@ -179,7 +179,7 @@
       );
     }
 
-    const requiredCols = ['MEDIO CONTACTO', 'PROCESO', 'USUARIO', 'CERTIFICADO'];
+    const requiredCols = ['MEDIO CONTACTO', 'PROCESO', 'USUARIO', 'CERTIFICADO', 'FECHA EST'];
     let visibleHeaders = getVisibleTableHeaders(table);
     const missing = requiredCols.filter(
       (req) => !visibleHeaders.some((h) => h === req || h.includes(req))
@@ -355,6 +355,7 @@
           observaciones: getCol(['OBSERVACIONES']),
           proceso: getCol(['PROCESO']),
           usuario_creador: getCol(['USUARIO']),
+          fecha_gestion: getCol(['FECHA EST', 'FECHA EST.', 'FECHA ESTADO']),
         });
         rowsInPage++;
       }
