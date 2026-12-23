@@ -235,6 +235,31 @@ function parseClientCertificado(val) {
   return isNaN(num) ? 0 : num;
 }
 
+function formatClientFechaGestion(val) {
+  if (!val) return '';
+  const str = String(val).trim();
+  if (!str) return '';
+  // Formato DD/MM/YYYY HH:mm o YYYY-MM-DD HH:mm ya legible
+  if (/^\d{2}\/\d{2}\/\d{4}(\s+\d{2}:\d{2})?/.test(str)) {
+    return str.slice(0, 16);
+  }
+  if (/^\d{4}-\d{2}-\d{2}(\s+\d{2}:\d{2})?/.test(str)) {
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}:\d{2}))?/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}${m[4] ? ' ' + m[4] : ''}`;
+  }
+  // Si Google Sheets lo convirtió a Date string (ej. Mon Dec 21 2026 17:21:00 GMT...)
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime()) && str.length > 10) {
+    const dd = String(parsed.getDate()).padStart(2, '0');
+    const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+    const yyyy = parsed.getFullYear();
+    const hh = String(parsed.getHours()).padStart(2, '0');
+    const min = String(parsed.getMinutes()).padStart(2, '0');
+    return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+  }
+  return str;
+}
+
 function normalizeClientProspectos(rawList) {
   if (!Array.isArray(rawList)) return [];
   return rawList
@@ -277,6 +302,7 @@ function normalizeClientProspectos(rawList) {
             observaciones: cleanClientText(item.observaciones),
             proceso: resolveProcesoLabel(item.proceso),
             usuario_creador: resolveAdvisorName(rawCreador),
+            fecha_gestion: formatClientFechaGestion(item.fecha_gestion),
           };
         } else {
           const rawAsig = cleanClientText(item.fecha_contacto);
@@ -293,6 +319,7 @@ function normalizeClientProspectos(rawList) {
             observaciones: cleanClientText(item.fecha_prog_gestion),
             proceso: resolveProcesoLabel(item.observaciones),
             usuario_creador: resolveAdvisorName(rawCreador),
+            fecha_gestion: formatClientFechaGestion(item.fecha_gestion),
           };
         }
       } else {
@@ -310,6 +337,7 @@ function normalizeClientProspectos(rawList) {
           observaciones: cleanClientText(item.observaciones),
           proceso: resolveProcesoLabel(item.proceso),
           usuario_creador: resolveAdvisorName(rawCreador),
+          fecha_gestion: formatClientFechaGestion(item.fecha_gestion),
         };
       }
 
@@ -2760,8 +2788,8 @@ export default function App() {
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">
                     FECHA REGISTRO
                   </th>
-                  <th className="py-2.5 px-3 font-bold whitespace-nowrap text-right">
-                    CERTIFICADOS (USD)
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">
+                    FECHA GESTIÓN
                   </th>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">
                     ASESOR ASIGNADO
@@ -2810,16 +2838,10 @@ export default function App() {
                         <td className="py-2 px-3 whitespace-nowrap text-slate-600 font-mono text-[11px]">
                           {row.fecha_contacto}
                         </td>
-                        <td className="py-2 px-3 whitespace-nowrap text-right font-mono text-[11px]">
-                          {certMonto > 0 ? (
-                            <span
-                              className={`font-bold ${
-                                finalProceso === 'VENTA'
-                                  ? 'text-emerald-700'
-                                  : 'text-slate-700'
-                              }`}
-                            >
-                              {formatUsd(certMonto)}
+                        <td className="py-2 px-3 whitespace-nowrap text-slate-700 font-mono text-[11px]">
+                          {row.fecha_gestion ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-sky-50 text-[#003366] font-semibold">
+                              {row.fecha_gestion}
                             </span>
                           ) : (
                             <span className="text-slate-300">—</span>
